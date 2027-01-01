@@ -119,9 +119,10 @@ box-wide conventions in the "Production deployment" section below and in the
 - Target group chat ID: `-1001510845978` (group "BMS FC").
 - Owner's private chat with the bot receives outage DMs
   (`TELEGRAM_ALERT_CHAT_ID`).
-- Bot must be a member of the group with permission to post. **It was
-  removed on Sep 2 2026 while paused** — re-add before resuming (see the
-  PAUSED section).
+- Bot must be a member of the group with permission to post. Removed
+  Sep 2 2026 while paused, **re-added Jan 1 2027** and verified posting. If it
+  is ever removed again, the symptom is a 400 "chat not found", NOT a wrong
+  chat id — see the resume section.
 
 ## Latency reality (don't re-litigate)
 
@@ -141,32 +142,60 @@ observed gaps of 3-5 HOURS), which is why the bot moved to the droplet. If
 someone asks for faster delivery, the honest answer is that it needs a better
 data source (a logged-in X session or the paid API), not a faster loop.
 
-## ⏸ PAUSED (Sep 2 2026) — how to resume in January
+## ▶ RUNNING again (resumed Jan 1 2027)
 
-The transfer window closed Sep 1 2026, so the bot was paused until the January
-window. `ornstein-bot.timer` is **stopped and disabled** (disabled, so a
-restart of the box does not silently resume it), and the X session cookies in
-`/opt/ornstein-bot/.env` were **blanked** — they would have expired anyway and
-an unused live session is pointless exposure. Everything else is untouched:
-code, unit files, and `state.json` (~185 seen ids) are all in place.
+Paused Sep 2 2026 (transfer window closed), **resumed Jan 1 2027** for the
+January window. The runbook below is kept verbatim because it will be needed
+again at the next pause — but note what the Jan 2027 resume actually taught us,
+recorded here because it contradicts what this file previously predicted:
 
-The bot was also **removed from the "BMS FC" Telegram group** — it must be
-re-added before it can post again (step 0 below).
+- **The X session survived intact.** Fresh `auth_token` + `ct0` from a burner
+  worked on the first try, and — the genuine surprise — **`X_QUERY_ID`
+  (`jcbfqPu_2XMNOwVyGypRhw`) was still valid after four months.** Step 2 below
+  predicted this was "the likeliest thing to have rotted". It had not. Do step 2
+  as a *diagnostic when something fails*, not as routine work before starting.
+- **The Telegram symptom was 400, not 403** — see step 0, corrected below.
+- **The mirror fallback is now completely gone**, worse than at pause:
+  `nitter.net` 410, `xcancel.com` **451 (legal takedown — new since Aug 2026)**,
+  `nitter.kareem.one` 404, `nitter.privacyredirect.com` 0 entries. The instance
+  tracker `status.d420.de` is also down (`HTTPError`, falls back to the cached
+  list). **There is no safety net behind the X session any more.** If it dies
+  mid-window, the bot is blind until a human supplies new cookies.
+- **A resume posts at most a little stale news, not a flood.** On Jan 1 the
+  fetch returned 23 tweets: 19 older than 24h and 3 replies were marked seen
+  silently, and exactly **1** posted (22h old). The age cutoff does its job.
 
-Nothing about the bot is broken. Do not debug it — it is off on purpose.
-
-### Resume, in order
+### Resume, in order (for the next pause)
 
 **0. Re-add the bot to the Telegram group — do this FIRST.** The owner removed
 `@ornstein_alerts_bot` from "BMS FC" on Sep 2 2026 when parking it. Add it back
 as a member (needs someone with admin rights on the group) before starting the
 timer.
 
-Why this is step 0: if it is missing, `sendMessage` fails with **HTTP 403
-"bot was kicked from the group chat"**, which reads exactly like a dead token
-and sends you debugging credentials that are perfectly fine. A 403 from
-*api.telegram.org* means MEMBERSHIP; a 401/403 from *x.com* means the X
-session (step 1). Different things, similar-looking symptoms.
+Why this is step 0: if it is missing, Telegram answers **HTTP 400
+"Bad Request: chat not found"** — verified Jan 1 2027. (This file previously
+predicted 403 "bot was kicked"; that is what you get for a bot *removed while
+the chat is still visible to it*, but a bot removed from a supergroup cannot
+see the chat at all, so it gets "not found".)
+
+**"chat not found" is the more dangerous symptom**, because it reads as a
+WRONG CHAT ID and will send you editing a `TELEGRAM_CHAT_ID` that is perfectly
+correct. It is a membership problem. Telling the three apart:
+
+| Where the error comes from | Meaning | Fix |
+|---|---|---|
+| `api.telegram.org` 400 "chat not found" | bot is not in the group | step 0 |
+| `api.telegram.org` 401 | bot token itself is dead | re-issue via @BotFather |
+| `x.com` 401/403 | X session dead | step 1 |
+
+Check membership without sending anything to the group — `getChat` is
+read-only, so it cannot embarrass you in front of the group if it fails:
+
+```bash
+set -a; . /opt/ornstein-bot/.env; set +a
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getChat?chat_id=$TELEGRAM_CHAT_ID"
+```
+`"ok":true` with the group title means membership is good.
 
 The group's chat id (`-1001510845978`) is unchanged by removal and re-adding,
 so `TELEGRAM_CHAT_ID` needs no edit. Verify with a harmless direct call before
@@ -185,8 +214,10 @@ months the cookies have certainly expired and the burner may be suspended.
 - Log a burner account into a browser — a **normal window, not private**
   (private windows do not persist cookies).
 - DevTools (`Cmd+Option+I`) → **Storage** (Firefox) or **Application**
-  (Chrome) → **Cookies** → `https://x.com`. There is a filter box; type
-  `auth` to find the row.
+  (Chrome) → **Cookies** → `https://x.com`. There is a filter box — **leave it
+  empty, or you will miss one of the two cookies.** (Filtering on `auth` shows
+  `auth_token` but hides `ct0`, which is not optional. This wasted a round trip
+  on Jan 1 2027.)
 - Copy `auth_token` **and** `ct0` — they must come from the **same session**,
   because `ct0` is bound to that `auth_token`.
 - Put both in `/opt/ornstein-bot/.env` (`chmod 600`). No restart needed.
