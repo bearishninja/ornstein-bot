@@ -254,8 +254,28 @@ its GraphQL query ids and renames operations without notice.
 **3. Know which failure you are looking at** — the log line tells you:
 | Symptom | Cause | Fix |
 |---|---|---|
-| `HTTP 401` / `403` | session dead or account suspended | step 1 |
-| `HTTP 404` / `400`, or 200 with 0 tweets | query id or operation renamed | step 2 |
+| `HTTP 401` / `403` | session dead | step 1 |
+| `HTTP 404` **empty body** | **account suspended OR query id rotated — ambiguous, see below** | check the browser first |
+| `HTTP 404` with `{"message":"Query not found"}` | query id or operation renamed | step 2 |
+| `200` with 0 tweets | query id or operation renamed | step 2 |
+
+**The empty-body 404 is a trap.** Since Nov 2026 a *suspended account* returns
+exactly the same empty 404 as a *rotated query id*. Do not start hunting for a
+query id. Open x.com in a browser logged in as the burner: if it says
+suspended, the account is gone and no code change will help — make a new burner
+(step 1). Also **do not** probe `UserByScreenName` to test whether the session
+is alive: it returns 200 for accounts that are already suspended, so it will
+tell you everything is fine while nothing works.
+
+> ⚠️ **Expect suspensions. This is the main operational risk now.** From
+> 21 Nov 2026 X began suspending cookie-based automation accounts at scale,
+> including accounts doing nothing but reading public profiles — community
+> reports describe roughly 1 in 10 accounts lost per day, one killed after
+> 84 minutes of polling, and appeals going nowhere. Our burner survived four
+> months of being logged out and worked first try on Jan 1 2027, but treat its
+> remaining life as days-to-weeks, not months. **Keeping a spare burner ready
+> (made in advance, warmed up, cookies saved) turns a dead window into a
+> five-minute fix.**
 
 **4. Start it:** `systemctl enable --now ornstein-bot.timer`, then check a
 cycle logs `[x] x.com/i/api/graphql → N tweets (first-party)`.
@@ -268,11 +288,17 @@ four months of backlog cannot flood the group.
 automatically** on the first ping. If it was never paused, expect months of
 daily "down" emails — check and clear them.
 
-**7. Re-check the source layer before trusting it.** The nitter mirrors in
-`STATIC_FEEDS` were already dead in Aug 2026 (nitter.net → 410 Gone) and are
-almost certainly still dead; the X session is the only real source. If X has
-closed this path too, the fallback is a paid API (twitterapi.io was ~$0.15 per
-1,000 tweets — roughly 50¢/month at his volume).
+**7. Re-check the source layer before trusting it.** Verified Jan 1 2027 —
+see the RUNNING section above for the full picture. Summary of the escape
+hatches, **all re-checked on that date, because the previous version of this
+step pointed at a service that no longer exists**:
+
+| Escape hatch | Status as of Jan 1 2027 |
+|---|---|
+| ~~twitterapi.io~~ | **DEAD — permanently discontinued 19 Dec 2026.** Do not go looking for it. |
+| Anonymous X guest token | **Does not work from this droplet** — `api.x.com/1.1/guest/activate.json` returns 404 to our datacenter IP. Tested, not assumed. |
+| Official X API | **Now genuinely affordable.** The old $100+/mo Basic tier is gone; self-serve is prepaid pay-per-use at $0.005 per post returned, **deduplicated once per 24h**, so cost tracks how often Ornstein posts, not how often we poll. At this account's real volume (~4 posts/day, from our own `state.json` history) that is **well under $1/month**. This is the only option that removes the burner account, the cookie refresh and the query id *permanently*. |
+| Mastodon bridge `David_Ornstein@sportsbots.xyz` | **Works from the droplet** (tested Jan 1 2027 via `mastodon.social/api/v1/accounts/109893795893758879/statuses`). Free, unauthenticated, and its `url` field is the literal `twitter.com/.../status/<id>` — so fingerprinting, dedup and fixupx canonicalisation all work unchanged. ~99% coverage of our known tweet ids; median ingest lag ~1.4 min during the Aug-Sep 2026 window. Caveat: it is an anonymous one-operator scraper read through a third party's cache, so it can die exactly like nitter did, and ~6% of its posts are retweets whose top-level `url` is `null` (the link is under `reblog.url`) — a naive read crashes on those. |
 
 ### Known gaps to consider on resume (not bugs)
 
