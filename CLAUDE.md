@@ -155,12 +155,26 @@ recorded here because it contradicts what this file previously predicted:
   predicted this was "the likeliest thing to have rotted". It had not. Do step 2
   as a *diagnostic when something fails*, not as routine work before starting.
 - **The Telegram symptom was 400, not 403** — see step 0, corrected below.
-- **The mirror fallback is now completely gone**, worse than at pause:
-  `nitter.net` 410, `xcancel.com` **451 (legal takedown — new since Aug 2026)**,
-  `nitter.kareem.one` 404, `nitter.privacyredirect.com` 0 entries. The instance
-  tracker `status.d420.de` is also down (`HTTPError`, falls back to the cached
-  list). **There is no safety net behind the X session any more.** If it dies
-  mid-window, the bot is blind until a human supplies new cookies.
+- **The mirror ecosystem has PARTIALLY REVIVED** — the opposite of the Aug 2026
+  trajectory. The old names are still dead (`nitter.net` 410, `xcancel.com`
+  **451, a legal takedown new since Aug 2026**, `nitter.kareem.one` 404), but
+  the tracker now returns a fresh pool, and as of Jan 1 2027 **two instances
+  serve this droplet's datacenter IP and are exactly level with X** (same
+  newest tweet, zero lag):
+  - `nitter.netbub.com` — 142 entries via RSS (HTML 403s)
+  - `nitter.mizuki.st` — 142 entries via RSS
+  The rest 403/429. So the bot genuinely runs 3 merged sources again, and the
+  X session is no longer a single point of failure.
+
+  **Read this before trusting a "mirrors are dead" report — including one of
+  mine.** On Jan 1 2027 `check_feeds.py` reported every source dead, because
+  the tracker was transiently down and it fell back to the **cached pool of
+  five stale instances**. One minute later the scheduled run refreshed the pool
+  and found eight, two of them working. This is the Jul 16 2026 stale-snapshot
+  failure repeating in a new costume. A source verdict is only valid if the
+  tracker responded in that same run — check for the line
+  `Instance pool refreshed from tracker:` before believing any sweep, and
+  re-run rather than concluding from a single probe.
 - **A resume posts at most a little stale news, not a flood.** On Jan 1 the
   fetch returned 23 tweets: 19 older than 24h and 3 replies were marked seen
   silently, and exactly **1** posted (22h old). The age cutoff does its job.
