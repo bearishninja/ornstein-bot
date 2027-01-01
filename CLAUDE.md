@@ -179,6 +179,41 @@ recorded here because it contradicts what this file previously predicted:
   fetch returned 23 tweets: 19 older than 24h and 3 replies were marked seen
   silently, and exactly **1** posted (22h old). The age cutoff does its job.
 
+### 🔜 DECIDED Jan 1 2027, NOT YET DONE: move to the official X API
+
+The owner chose to move off the burner-cookie source onto the **official X API**
+(pay-per-use), to end the suspension/cookie/query-id treadmill for good. He was
+busy when the decision was made, so the work is pending his signup.
+
+**Waiting on the owner:** a **Bearer Token** from developer.x.com (free
+developer account → Project + App → "Keys and tokens" → App-only Bearer), plus
+prepaid credit (a $20 signup credit should cover many months at this volume).
+Do not try to create the account or add payment — that is the owner's to do.
+
+**Then implement (design already settled, do not redesign it):**
+- Add `X_API_BEARER` to `/opt/ornstein-bot/.env` (chmod 600).
+- New fetcher `fetch_x_api_v2()` calling
+  `GET https://api.x.com/2/users/46875124/tweets` with
+  `exclude=replies,retweets`, `max_results=10`, `tweet.fields=created_at`.
+  Shape its entries exactly like `fetch_x_timeline()` does
+  (`id`, `link`, `published_parsed`, `is_reply`) so merge, dedup, the 24h
+  cutoff and fixupx canonicalisation all work untouched.
+- In `build_sources()`, when `X_API_BEARER` is set use `("xapi", …)` as the
+  primary and **skip the cookie source entirely** — that removes the ToS
+  exposure and the suspension risk rather than merely demoting it. Unsetting
+  the env var reverts to the cookie path.
+- Keep the systemd oneshot-every-2-minutes shape. **Do not** adopt the Activity
+  API push route: it needs a long-running daemon, which contradicts this
+  project's "no discretionary infrastructure changes" rule. Polling with this
+  endpoint costs well under $1/month because billing deduplicates the same post
+  once per 24h, so cost tracks how often Ornstein posts, not how often we ask.
+- Note for expectations: the Activity API's `post.repost.create` is a *private*
+  event needing user-context auth, so the missing-retweets gap stays permanent
+  on either route.
+
+Until this lands the bot runs on the burner session, which works but is living
+on borrowed time — see the suspension warning in the resume steps.
+
 ### Resume, in order (for the next pause)
 
 **0. Re-add the bot to the Telegram group — do this FIRST.** The owner removed
